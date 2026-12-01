@@ -1,3 +1,11 @@
+// Ciao will convert Nintendo 3DS .3ds ROMs to .cia files.
+//
+// A Go rewrite of 3ds-to-cia: https://github.com/drizzt/3ds-to-cia
+// Original work by drizzt.
+// Modifications Copyright (C) 2026 knobby-tires.
+//
+// SPDX-License-Identifier: GPL-2.0-only
+
 package main
 
 import (
@@ -8,7 +16,18 @@ import (
 )
 
 func main() {
-	// byte positions in the NCSD header. A media unit is 512 bytes.
+	// NCSD header layout (byte offsets):
+	//   0x000  signature         (0x100 bytes)
+	//   0x100  magic "NCSD"      (4 bytes)
+	//   0x104  image size        (4 bytes, media units)
+	//   0x108  title ID          (8 bytes)
+	//   0x120  partition table   (8 entries of 8 bytes)
+	//
+	// Partitions: 0 game, 1 manual, 2 Download Play,
+	// 6 New 3DS update data, 7 update data.
+	// A media unit is 0x200 bytes.
+	// Source: https://www.3dbrew.org/wiki/NCSD
+		
 	const titleIDOffset = 0x108
 	const ncsdOffset = 0x100
 	const tableOffset = 0x120
