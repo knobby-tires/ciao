@@ -99,9 +99,6 @@ func main() {
 		}
 	}
 
-	fmt.Println(tmpDir)
-	os.Exit(0)
-
 	part0 := int64(binary.LittleEndian.Uint32(buf[tableOffset:tableOffset+4])) * mediaUnit
 
 	ncch := make([]byte, 0x1ff)
