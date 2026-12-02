@@ -13,8 +13,10 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"log"
 	"os"
+	"path/filepath"
 )
 
 func main() {
@@ -60,6 +62,12 @@ func main() {
 		log.Fatalf("%s is not an NCSD ROM", filePath)
 	}
 
+	tmpDir, err := os.MkdirTemp("", "ciao-")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer os.RemoveAll(tmpDir)
+
 	// table has 8 partitions each with 4-byte offset and 4-size
 	for i := range 8 {
 		entry := tableOffset + (i * 8)
@@ -73,7 +81,26 @@ func main() {
 		startByte := int64(partOffset) * mediaUnit
 		sizeBytes := int64(partSize) * mediaUnit
 		fmt.Printf("Partition %d: offset 0x%X, %d bytes\n", i, startByte, sizeBytes)
+		ext := ".cfa"
+		if i == 0 {
+			ext = ".cxi"
+		}
+		outPath := filepath.Join(tmpDir, fmt.Sprintf("%d%s", i, ext))
+
+		out, err := os.Create(outPath)
+		if err != nil {
+			log.Fatal(err)
+		}
+		section := io.NewSectionReader(file, startByte, sizeBytes)
+		_, err = io.Copy(out, section)
+		out.Close()
+		if err != nil {
+			log.Fatal(err)
+		}
 	}
+
+	fmt.Println(tmpDir)
+	os.Exit(0)
 
 	part0 := int64(binary.LittleEndian.Uint32(buf[tableOffset:tableOffset+4])) * mediaUnit
 
