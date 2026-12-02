@@ -126,6 +126,52 @@ func main() {
 		fmt.Println("Encrypted: xorpad required")
 	}
 
+	// open extracted game file for r/w
+	cxiPath := filepath.Join(tmpDir, "0.cxi")
+	cxi, err := os.OpenFile(cxiPath, os.O_RDWR, 0)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer cxi.Close()
+
+	exh := make([]byte, 0x400)
+	_, err = cxi.ReadAt(exh, 0x200)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	exh[0xD] |= 0x2
+
+	_, err = cxi.WriteAt(exh, 0x200)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	newSum := sha256.Sum256(exh)
+	_, err = cxi.WriteAt(newSum[:], 0x160)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	saveSize := binary.LittleEndian.Uint64(exh[0x1C0:0x1C8]) / 1024
+	fmt.Printf("Save data size: %d KB\n", saveSize)
+
+	check := make([]byte, 0x400)
+	_, err = cxi.ReadAt(check, 0x200)
+	if err != nil {
+		log.Fatal(err)
+	}
+	stored := make([]byte, 0x20)
+	_, err = cxi.ReadAt(stored, 0x160)
+	if err != nil {
+		log.Fatal(err)
+	}
+	checkSum := sha256.Sum256(check)
+	if !bytes.Equal(checkSum[:], stored) {
+		log.Fatal("extended header hash mismatch after patching")
+	}
+	fmt.Println("Patched extended header verified, SD flag:", check[0xD]&0x2 != 0)
+
 	// titleID stored in little endian
 	titleID := binary.LittleEndian.Uint64(buf[titleIDOffset : titleIDOffset+8])
 	fmt.Printf("Title ID: %016X\n", titleID)
