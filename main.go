@@ -9,6 +9,8 @@
 package main
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"log"
@@ -27,7 +29,7 @@ func main() {
 	// 6 New 3DS update data, 7 update data.
 	// A media unit is 0x200 bytes.
 	// Source: https://www.3dbrew.org/wiki/NCSD
-		
+
 	const titleIDOffset = 0x108
 	const ncsdOffset = 0x100
 	const tableOffset = 0x120
@@ -71,6 +73,33 @@ func main() {
 		startByte := int64(partOffset) * mediaUnit
 		sizeBytes := int64(partSize) * mediaUnit
 		fmt.Printf("Partition %d: offset 0x%X, %d bytes\n", i, startByte, sizeBytes)
+	}
+
+	part0 := int64(binary.LittleEndian.Uint32(buf[tableOffset:tableOffset+4])) * mediaUnit
+
+	ncch := make([]byte, 0x1ff)
+	_, err = file.ReadAt(ncch, part0)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Printf("NCCH magic: %s\n", ncch[0x100:0x104])
+
+	flag := ncch[0x18F]
+
+	fmt.Printf("Flag byte: 0x%02X\n", flag)
+
+	exheader := make([]byte, 0x400)
+	_, err = file.ReadAt(exheader, part0+0x200)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	sum := sha256.Sum256(exheader)
+	if bytes.Equal(sum[:], ncch[0x160:0x180]) {
+		fmt.Println("Decrypted: no xorpad needed")
+	} else {
+		fmt.Println("Encrypted: xorpad required")
 	}
 
 	// titleID stored in little endian
