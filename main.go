@@ -17,6 +17,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 func main() {
@@ -68,6 +69,9 @@ func main() {
 	}
 	defer os.RemoveAll(tmpDir)
 
+	// start of the makerom argument list, partitions get added in the loop
+	args := []string{"-f", "cia", "-target", "t"}
+
 	// table has 8 partitions each with 4-byte offset and 4-size
 	for i := range 8 {
 		entry := tableOffset + (i * 8)
@@ -81,6 +85,10 @@ func main() {
 		startByte := int64(partOffset) * mediaUnit
 		sizeBytes := int64(partSize) * mediaUnit
 		fmt.Printf("Partition %d: offset 0x%X, %d bytes\n", i, startByte, sizeBytes)
+		// partitions 6 and 7 are update data, the original script left them out of the cia
+		if i >= 6 {
+			continue
+		}
 		ext := ".cfa"
 		if i == 0 {
 			ext = ".cxi"
@@ -97,6 +105,8 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		// makerom content argument is file:index:id
+		args = append(args, "-i", fmt.Sprintf("%s:%d:%d", outPath, i, i))
 	}
 
 	part0 := int64(binary.LittleEndian.Uint32(buf[tableOffset:tableOffset+4])) * mediaUnit
@@ -171,6 +181,16 @@ func main() {
 		log.Fatal("extended header hash mismatch after patching")
 	}
 	fmt.Println("Patched extended header verified, SD flag:", check[0xD]&0x2 != 0)
+
+	// output goes in ./cia with the same name as the rom
+	err = os.MkdirAll("cia", 0o755)
+	if err != nil {
+		log.Fatal(err)
+	}
+	base := filepath.Base(filePath)
+	name := strings.TrimSuffix(base, filepath.Ext(base))
+	ciaPath := filepath.Join("cia", name+".cia")
+	args = append(args, "-o", ciaPath)
 
 	// titleID stored in little endian
 	titleID := binary.LittleEndian.Uint64(buf[titleIDOffset : titleIDOffset+8])
